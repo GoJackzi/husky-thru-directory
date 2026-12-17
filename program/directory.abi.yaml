@@ -1,0 +1,203 @@
+abi:
+  package: husky.program.directory
+  abi-version: 1
+  package-version: 0.1.0
+  description: ABI definitions for the husky directory program on Thru Betanet
+  imports: []
+  options:
+    program-metadata:
+      root-types:
+        instruction-root: DirectoryInstruction
+        account-root: DirectoryProgramAccount
+types:
+- name: DirectoryInstruction
+  kind:
+    struct:
+      packed: true
+      fields:
+      - name: instruction_type
+        field-type:
+          primitive: u32
+      - name: payload
+        field-type:
+          enum:
+            packed: true
+            tag-ref:
+              field-ref:
+                path:
+                - instruction_type
+            variants:
+            - name: create_index
+              tag-value: 0
+              variant-type:
+                type-ref:
+                  name: DirectoryCreateArgs
+            - name: register
+              tag-value: 1
+              variant-type:
+                type-ref:
+                  name: DirectoryRegisterArgs
+- name: DirectoryCreateArgs
+  kind:
+    struct:
+      packed: true
+      fields:
+      - name: account_index
+        field-type:
+          primitive: u16
+      - name: seed
+        field-type:
+          array:
+            size:
+              literal:
+                u64: 32
+            element-type:
+              primitive: u8
+      - name: proof_size
+        field-type:
+          primitive: u32
+      - name: proof
+        field-type:
+          array:
+            size:
+              field-ref:
+                path:
+                - proof_size
+            element-type:
+              primitive: u8
+- name: DirectoryRegisterArgs
+  kind:
+    struct:
+      packed: true
+      fields:
+      - name: account_index
+        field-type:
+          primitive: u16
+      - name: name_len
+        field-type:
+          primitive: u8
+      - name: x_len
+        field-type:
+          primitive: u8
+      - name: github_len
+        field-type:
+          primitive: u8
+      - name: name
+        field-type:
+          array:
+            size:
+              field-ref:
+                path:
+                - name_len
+            element-type:
+              primitive: u8
+      - name: x_handle
+        field-type:
+          array:
+            size:
+              field-ref:
+                path:
+                - x_len
+            element-type:
+              primitive: u8
+      - name: github
+        field-type:
+          array:
+            size:
+              field-ref:
+                path:
+                - github_len
+            element-type:
+              primitive: u8
+- name: DirectoryProfile
+  kind:
+    struct:
+      packed: true
+      fields:
+      - name: owner_pubkey
+        field-type:
+          array:
+            size:
+              literal:
+                u64: 32
+            element-type:
+              primitive: u8
+      - name: name_len
+        field-type:
+          primitive: u8
+      - name: name
+        field-type:
+          array:
+            size:
+              literal:
+                u64: 32
+            element-type:
+              primitive: u8
+      - name: x_len
+        field-type:
+          primitive: u8
+      - name: x_handle
+        field-type:
+          array:
+            size:
+              literal:
+                u64: 24
+            element-type:
+              primitive: u8
+      - name: github_len
+        field-type:
+          primitive: u8
+      - name: github
+        field-type:
+          array:
+            size:
+              literal:
+                u64: 40
+            element-type:
+              primitive: u8
+- name: DirectoryIndex
+  kind:
+    struct:
+      packed: true
+      fields:
+      - name: profile_count
+        field-type:
+          primitive: u64
+      - name: creator_pubkey
+        field-type:
+          array:
+            size:
+              literal:
+                u64: 32
+            element-type:
+              primitive: u8
+      - name: profiles
+        field-type:
+          array:
+            size:
+              literal:
+                u64: 4192
+            element-type:
+              primitive: u8
+- name: DirectoryProgramAccount
+  kind:
+    struct:
+      packed: true
+      fields:
+      - name: account_type
+        field-type:
+          primitive: u8
+      - name: payload
+        field-type:
+          enum:
+            packed: true
+            tag-ref:
+              field-ref:
+                path:
+                - account_type
+            variants:
+            - name: index_v1
+              tag-value: 1
+              variant-type:
+                type-ref:
+                  name: DirectoryIndex
