@@ -1,0 +1,1 @@
+{"description":"On-chain wallet profile directory + static web app on Thru Betanet","license":"MIT","name":"husky-directory","private":true,"scripts":{"serve":"python3 -m http.server 8000 --directory web","verify":"node tools/verify-live.mjs"},"type":"module","version":"0.1.0"}
