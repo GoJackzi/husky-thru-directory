@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Husky Directory — Thru Betanet</title>
+<meta name="description" content="On-chain wallet profile directory on Thru Betanet: link your wallet to your name, X and GitHub.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>🐺 Husky Directory</h1>
+  <p class="sub">A wallet profile directory running on the <a href="https://thru.org">Thru</a> Betanet.
+  Register once and your wallet is linked on-chain to your name, X handle and GitHub.</p>
+  <p class="status"><span id="live-dot" class="dot"></span><span id="live-text">connecting to Betanet…</span></p>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Profiles (<span id="profile-count">—</span>)</h2>
+    <label for="search">Search by name, handle or address</label>
+    <input id="search" type="text" placeholder="e.g. husky, tardhus, GoJackzi…" autocomplete="off">
+    <div id="profiles"><p class="hint">loading profiles from Betanet…</p></div>
+    <dl>
+      <dt>Index account</dt><dd class="mono"><a id="index-link" target="_blank" rel="noopener"></a></dd>
+      <dt>Program</dt><dd class="mono"><a id="program-link" target="_blank" rel="noopener"></a></dd>
+      <dt>Block height</dt><dd id="height">—</dd>
+      <dt>Last updated slot</dt><dd id="index-slot">—</dd>
+    </dl>
+  </section>
+
+  <section class="card">
+    <h2>Register / update your profile</h2>
+    <p>One profile per wallet — registering again updates your own record.
+    Signing happens in Thru's own wallet window; this page never sees your keys.
+    Note: the browser wallet creates its own passkey account, separate from any
+    CLI wallet you may already have. Fees are ~0 on Betanet (test network).</p>
+    <div class="wallet-row">
+      <button id="connect-wallet" type="button" disabled>Loading wallet…</button>
+      <span id="wallet-address" class="mono hint"></span>
+      <button id="disconnect-wallet" type="button" class="ghost" hidden>Disconnect</button>
+    </div>
+    <p id="connect-status" class="hint" role="status">Loading the Thru wallet…</p>
+    <div id="wallet-container" hidden></div>
+    <label for="f-name">Display name (1–32 characters)</label>
+    <input id="f-name" type="text" maxlength="32" autocomplete="off">
+    <label for="f-x">X handle (no @, optional)</label>
+    <input id="f-x" type="text" maxlength="24" autocomplete="off">
+    <label for="f-github">GitHub username (optional)</label>
+    <input id="f-github" type="text" maxlength="40" autocomplete="off">
+    <p></p>
+    <button id="register-wallet" type="button" disabled>Register with wallet</button>
+    <p id="register-status" class="hint" role="status"></p>
+    <details>
+      <summary>Prefer the CLI?</summary>
+      <p class="hint">Run this with the <a href="https://thru.org/docs">Thru CLI</a>
+      and a funded Betanet key (test THRU from the
+      <a href="https://dev.thru.org/faucet">Developers faucet</a>).
+      <code>--fee-payer</code> is your own key alias; the profile owner recorded
+      on-chain is that key's pubkey.</p>
+      <pre id="register-command" class="mono"></pre>
+      <button id="copy-command" type="button">Copy command</button>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>How it works</h2>
+    <p>Profiles live in one 4,233-byte index account owned by the directory
+    program (up to 32 profiles). The <code>register</code> instruction scans
+    for your pubkey: found, it updates your record; new, it appends one —
+    so nobody can edit anyone else's profile. This page reads Betanet
+    directly from your browser over gRPC-web — no backend, no indexer,
+    no fake data. Source, ABI and deploy instructions are in the repo README.</p>
+    <button id="refresh" type="button">Refresh now</button>
+    <span class="hint" id="updated"></span>
+  </section>
+</main>
+
+<footer>
+  <p>Built by husky 🐺 on Thru Betanet (test network — tokens have no value).
+  Explorer: <a href="https://scan.thru.org" target="_blank" rel="noopener">scan.thru.org</a></p>
+</footer>
+
+<script type="module">
+import { getHeight, getAccount, decodeDirectory, buildRegisterInstructionBytes, buildRegisterInstructionHex } from "./thru.js";
+import { preloadWallet, connectWallet, disconnectWallet, signAndSubmit } from "./wallet.js";
+
+const PROGRAM = "ta9hESbv4K6K7IC7dv1ulklRcmCJR--WW1Z9IsTRl7GJ48";
+const INDEX = "taNl4QUVv9vuhS30TRNLXIHWXRkZWdUtFvilLcKA8XOOCw";
+const scan = (addr) => `https://scan.thru.org/address/${addr}?network=betanet`;
+const $ = (id) => document.getElementById(id);
+let allProfiles = [];
+
+for (const [id, addr] of [["index-link", INDEX], ["program-link", PROGRAM]]) {
+  const el = $(id); el.textContent = addr; el.href = scan(addr);
+}
+
+function formProfile() {
+  return { name: $("f-name").value.trim(), x: $("f-x").value.trim().replace(/^@/, ""), github: $("f-github").value.trim() };
+}
+function updateCommand() {
+  try {
+    const hex = buildRegisterInstructionHex(formProfile());
+    $("register-command").textContent =
+`thru txn execute --fee 0 --compute-units 200000 --state-units 100 --memory-units 100 \\
+  --fee-payer <your-key> --readwrite-accounts ${INDEX} \\
+  ${PROGRAM} ${hex}`;
+  } catch (err) {
+    $("register-command").textContent = `⚠️ ${err.message}`;
+  }
+}
+for (const id of ["f-name", "f-x", "f-github"]) $(id).addEventListener("input", updateCommand);
+updateCommand();
+
+$("copy-command").addEventListener("click", async () => {
+  await navigator.clipboard.writeText($("register-command").textContent);
+  $("copy-command").textContent = "Copied ✓";
+  setTimeout(() => ($("copy-command").textContent = "Copy command"), 1500);
+});
+
+function renderProfiles() {
+  const q = $("search").value.trim().toLowerCase();
+  const list = allProfiles.filter((p) =>
+    !q || [p.name, p.x, p.github, p.owner].some((s) => s.toLowerCase().includes(q)));
+  const box = $("profiles");
+  box.textContent = "";
+  if (!list.length) {
+    box.innerHTML = `<p class="hint">${allProfiles.length ? "No profile matches your search." : "No profiles yet — be the first below."}</p>`;
+    return;
+  }
+  for (const p of list) {
+    const div = document.createElement("div");
+    div.className = "profile";
+    const h = document.createElement("h3"); h.textContent = p.name; div.append(h);
+    const addr = document.createElement("div"); addr.className = "mono hint";
+    const a = document.createElement("a"); a.href = scan(p.owner); a.target = "_blank"; a.rel = "noopener"; a.textContent = p.owner;
+    addr.append(a); div.append(addr);
+    const links = document.createElement("p"); links.className = "links";
+    if (p.x) { const l = document.createElement("a"); l.href = `https://x.com/${p.x}`; l.target = "_blank"; l.rel = "noopener"; l.textContent = `𝕏 @${p.x}`; links.append(l); }
+    if (p.github) { const l = document.createElement("a"); l.href = `https://github.com/${p.github}`; l.target = "_blank"; l.rel = "noopener"; l.textContent = `GitHub ${p.github}`; links.append(l); }
+    if (links.childNodes.length) div.append(links);
+    box.append(div);
+  }
+}
+$("search").addEventListener("input", renderProfiles);
+
+// ---- wallet connect + register ----
+let walletConnected = false, walletLoaded = false;
+const setStatus = (t) => { $("register-status").textContent = t; };
+const setConnectStatus = (t) => { $("connect-status").textContent = t; };
+
+async function loadWallet() {
+  $("connect-wallet").disabled = true;
+  $("connect-wallet").textContent = "Loading wallet…";
+  setConnectStatus("Loading the Thru wallet…");
+  try {
+    await preloadWallet();
+    walletLoaded = true;
+    $("connect-wallet").disabled = false;
+    $("connect-wallet").textContent = "Connect wallet";
+    setConnectStatus("Wallet ready — tap Connect wallet. The Thru wallet will open below; create/sign in with Face ID / passkey there.");
+  } catch (err) {
+    console.error("wallet preload failed", err);
+    walletLoaded = false;
+    $("connect-wallet").disabled = false;
+    $("connect-wallet").textContent = "Retry loading wallet";
+    setConnectStatus(`⚠️ Wallet failed to load: ${err.message ?? err}. Tap retry, or register via the CLI below.`);
+  }
+}
+loadWallet();
+
+$("connect-wallet").addEventListener("click", async () => {
+  if (!walletLoaded) { loadWallet(); return; }
+  $("connect-wallet").disabled = true;
+  $("connect-wallet").textContent = "Opening wallet…";
+  setConnectStatus("Opening Thru wallet window — approve the connection there (Face ID / passkey).");
+  try {
+    const address = await connectWallet($("wallet-container"));
+    walletConnected = true;
+    $("wallet-address").textContent = address;
+    $("connect-wallet").textContent = "Wallet connected ✓";
+    $("disconnect-wallet").hidden = false;
+    $("register-wallet").disabled = false;
+    setConnectStatus("Connected ✓");
+    setStatus("Connected. Fill in your profile and tap Register.");
+  } catch (err) {
+    console.error("wallet connect failed", err);
+    $("connect-wallet").disabled = false;
+    $("connect-wallet").textContent = "Connect wallet";
+    setConnectStatus(`⚠️ Connect failed: ${err.message ?? err}. Tap Connect to try again, or register via the CLI below.`);
+  }
+});
+
+$("disconnect-wallet").addEventListener("click", async () => {
+  try { await disconnectWallet(); } catch { /* already disconnected */ }
+  walletConnected = false;
+  $("wallet-address").textContent = "";
+  $("connect-wallet").disabled = false;
+  $("connect-wallet").textContent = "Connect wallet";
+  $("disconnect-wallet").hidden = true;
+  $("register-wallet").disabled = true;
+  setStatus("Disconnected.");
+});
+
+$("register-wallet").addEventListener("click", async () => {
+  if (!walletConnected) return;
+  let instructionBytes;
+  try { instructionBytes = buildRegisterInstructionBytes(formProfile()); }
+  catch (err) { setStatus(`⚠️ ${err.message}`); return; }
+  $("register-wallet").disabled = true;
+  setStatus("Approve the registration in the Thru wallet window…");
+  try {
+    const signature = await signAndSubmit({ programAddress: PROGRAM, indexAddress: INDEX, instructionBytes });
+    setStatus(`Registered ✓ tx ${signature} — refreshing…`);
+    for (let i = 0; i < 5; i++) {
+      await new Promise((r) => setTimeout(r, 3000));
+      await refresh();
+    }
+    setStatus(`Registered ✓ tx ${signature}`);
+  } catch (err) {
+    setStatus(`Register failed: ${err.message ?? err}. Nothing was submitted — try again or use the CLI.`);
+  } finally {
+    $("register-wallet").disabled = !walletConnected;
+  }
+});
+
+async function refresh() {
+  try {
+    const [height, acct] = await Promise.all([getHeight(), getAccount(INDEX)]);
+    $("height").textContent = height.toLocaleString("en-US");
+    const dir = acct && decodeDirectory(acct.data);
+    if (dir) {
+      allProfiles = dir.profiles;
+      $("profile-count").textContent = dir.profileCount;
+      $("index-slot").textContent = acct.slot.toLocaleString("en-US");
+      renderProfiles();
+    } else {
+      $("profiles").innerHTML = `<p class="hint">⚠️ Index account not found or unexpected format.</p>`;
+    }
+    $("live-dot").className = "dot ok";
+    $("live-text").textContent = "live on Betanet";
+    $("updated").textContent = `updated ${new Date().toLocaleTimeString()}`;
+  } catch (err) {
+    $("live-dot").className = "dot bad";
+    $("live-text").textContent = `RPC unreachable: ${err.message}`;
+  }
+}
+$("refresh").addEventListener("click", refresh);
+refresh();
+setInterval(refresh, 15000);
+</script>
+</body>
+</html>
