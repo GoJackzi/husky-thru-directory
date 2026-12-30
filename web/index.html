@@ -41,7 +41,6 @@
       <button id="disconnect-wallet" type="button" class="ghost" hidden>Disconnect</button>
     </div>
     <p id="connect-status" class="hint" role="status">Loading the Thru wallet…</p>
-    <div id="wallet-container" hidden></div>
     <label for="f-name">Display name (1–32 characters)</label>
     <input id="f-name" type="text" maxlength="32" autocomplete="off">
     <label for="f-x">X handle (no @, optional)</label>
@@ -83,7 +82,7 @@
 
 <script type="module">
 import { getHeight, getAccount, decodeDirectory, buildRegisterInstructionBytes, buildRegisterInstructionHex } from "./thru.js";
-import { preloadWallet, connectWallet, disconnectWallet, signAndSubmit } from "./wallet.js";
+import { preloadWallet, connectWallet, disconnectWallet, signAndSubmit, txExplorerUrl } from "./wallet.js";
 
 const PROGRAM = "ta9hESbv4K6K7IC7dv1ulklRcmCJR--WW1Z9IsTRl7GJ48";
 const INDEX = "taNl4QUVv9vuhS30TRNLXIHWXRkZWdUtFvilLcKA8XOOCw";
@@ -147,6 +146,9 @@ $("search").addEventListener("input", renderProfiles);
 // ---- wallet connect + register ----
 let walletConnected = false, walletLoaded = false;
 const setStatus = (t) => { $("register-status").textContent = t; };
+const setStatusHtml = (h) => { $("register-status").innerHTML = h; };
+const txLink = (sig) => `<a href="${txExplorerUrl(sig)}" target="_blank" rel="noopener" style="word-break:break-all">${sig}</a> <button type="button" onclick="navigator.clipboard&&navigator.clipboard.writeText('${sig}');this.textContent='Copied \u2713'">Copy tx id</button>`;
+
 const setConnectStatus = (t) => { $("connect-status").textContent = t; };
 
 async function loadWallet() {
@@ -175,7 +177,7 @@ $("connect-wallet").addEventListener("click", async () => {
   $("connect-wallet").textContent = "Opening wallet…";
   setConnectStatus("Opening Thru wallet window — approve the connection there (Face ID / passkey).");
   try {
-    const address = await connectWallet($("wallet-container"));
+    const address = await connectWallet();
     walletConnected = true;
     $("wallet-address").textContent = address;
     $("connect-wallet").textContent = "Wallet connected ✓";
@@ -205,20 +207,21 @@ $("disconnect-wallet").addEventListener("click", async () => {
 $("register-wallet").addEventListener("click", async () => {
   if (!walletConnected) return;
   let instructionBytes;
-  try { instructionBytes = buildRegisterInstructionBytes(formProfile()); }
+  try { buildRegisterInstructionBytes(formProfile()); }
   catch (err) { setStatus(`⚠️ ${err.message}`); return; }
   $("register-wallet").disabled = true;
   setStatus("Approve the registration in the Thru wallet window…");
   try {
-    const signature = await signAndSubmit({ programAddress: PROGRAM, indexAddress: INDEX, instructionBytes });
-    setStatus(`Registered ✓ tx ${signature} — refreshing…`);
+    const signature = await signAndSubmit({ programAddress: PROGRAM, indexAddress: INDEX,
+      buildInstruction: (idx) => buildRegisterInstructionBytes(formProfile(), idx(INDEX)) });
+    setStatusHtml(`Registered ✓ Tx: ${txLink(signature)} — refreshing…`);
     for (let i = 0; i < 5; i++) {
       await new Promise((r) => setTimeout(r, 3000));
       await refresh();
     }
-    setStatus(`Registered ✓ tx ${signature}`);
+    setStatusHtml(`Registered ✓ Tx: ${txLink(signature)}`);
   } catch (err) {
-    setStatus(`Register failed: ${err.message ?? err}. Nothing was submitted — try again or use the CLI.`);
+    setStatusHtml(`Register failed: ${err.message ?? err}` + (err.signature ? `<br>Tx: ${txLink(err.signature)}` : ". Nothing was submitted — try again or use the CLI."));
   } finally {
     $("register-wallet").disabled = !walletConnected;
   }

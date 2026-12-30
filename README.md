@@ -5,7 +5,7 @@ anyone registers one profile linking their wallet to a display name, X handle
 and GitHub username, stored on-chain in a single index account, plus a
 dependency-free static web page that lists and searches profiles live.
 
-**Live frontend: https://husky-thru-directory.netlify.app/**
+**Live frontend: https://gojackzi.github.io/husky-thru-directory/**
 
 ## Deployed on Betanet
 
@@ -24,7 +24,7 @@ Deploy tx: `tssz4Vr8oaX34reLJ6I9D8Kxo3O9aeoWZKh7fWknw4P4NZAwPY96QBIqNYn88iZZsjsB
 
 **In the browser:** open the live frontend, tap **Connect wallet**, fill in
 your name / X / GitHub, tap **Register with wallet**, and approve in Thru's
-wallet window (it opens inline on the page). Signing uses the official
+wallet popup (Thru's own sheet overlay). Signing uses the official
 `@thru/wallet@0.5.6` BrowserSDK, loaded as a single bundled file
 (`esm.sh/@thru/wallet@0.5.6?bundle`) and preloaded on page open, with Thru's
 hosted wallet iframe (`https://app.tid.sh/embedded`). Note: the browser
